@@ -14,6 +14,7 @@ export function AuthSheet({ login, signup, onClose }: Props) {
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const creating = mode === 'up';
 
   function check(): Partial<Record<Field, string>> {
@@ -45,14 +46,26 @@ export function AuthSheet({ login, signup, onClose }: Props) {
   }
 
   const field = (name: Field, label: string, props: { type: string; autoComplete: string; maxLength: number; hint?: string }) => {
-    const { hint, ...input } = props;
+    const { hint, type, ...input } = props;
+    const isPassword = name === 'password';
     const note = errors[name] ?? hint;
+    const control = (
+      <input id={`${id}-${name}`} name={name} type={isPassword && showPassword ? 'text' : type} {...input} value={values[name]} required
+        aria-invalid={errors[name] ? true : undefined} aria-describedby={note ? `${id}-${name}-note` : undefined}
+        onChange={(e) => { setValues((v) => ({ ...v, [name]: e.target.value })); setErrors((x) => ({ ...x, [name]: undefined })); setFailure(null); }} />
+    );
     return (
       <div className="field">
         <label htmlFor={`${id}-${name}`}>{label}</label>
-        <input id={`${id}-${name}`} name={name} {...input} value={values[name]} required
-          aria-invalid={errors[name] ? true : undefined} aria-describedby={note ? `${id}-${name}-note` : undefined}
-          onChange={(e) => { setValues((v) => ({ ...v, [name]: e.target.value })); setErrors((x) => ({ ...x, [name]: undefined })); }} />
+        {isPassword ? (
+          <div className="field-password">
+            {control}
+            <button type="button" className="password-toggle" aria-label={showPassword ? 'Hide password' : 'Show password'}
+              aria-pressed={showPassword} onClick={() => setShowPassword((s) => !s)}>
+              {showPassword ? 'Hide' : 'Show'}
+            </button>
+          </div>
+        ) : control}
         {note && <p id={`${id}-${name}-note`} className={errors[name] ? 'field-error' : 'field-hint'}>{note}</p>}
       </div>
     );
@@ -75,7 +88,7 @@ export function AuthSheet({ login, signup, onClose }: Props) {
           </form>
           <p className="switch">
             {creating ? 'Already have an account?' : 'New here?'}{' '}
-            <button type="button" className="link" onClick={() => { setMode(creating ? 'in' : 'up'); setErrors({}); setFailure(null); }}>
+            <button type="button" className="link" onClick={() => { setMode(creating ? 'in' : 'up'); setErrors({}); setFailure(null); setShowPassword(false); }}>
               {creating ? 'Sign in' : 'Create an account'}
             </button>
           </p>

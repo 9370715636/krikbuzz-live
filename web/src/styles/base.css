@@ -73,6 +73,20 @@ main:focus, h2:focus { outline: none; }
   background: var(--raised); font-size: max(16px, 1rem);
 }
 .field input[aria-invalid] { border-color: var(--ball); }
+.field-password { position: relative; display: flex; align-items: center; }
+.field-password input { padding-right: 4.5rem; }
+.password-toggle {
+  position: absolute; inset-inline-end: 2px; min-width: 44px; min-height: 44px; padding: 0 var(--s3);
+  border: 0; border-radius: var(--radius-s); background: transparent; color: var(--pitch); font-size: var(--t-s); font-weight: 700;
+}
+.sheet-actions { display: flex; flex-wrap: wrap; gap: var(--s3); margin-top: var(--s4); }
+.sheet-actions .button { flex: 1 1 8rem; }
+.toast {
+  position: fixed; z-index: 40; left: 50%; bottom: calc(72px + env(safe-area-inset-bottom)); translate: -50% 0;
+  max-width: calc(100vw - var(--s5)); padding: var(--s2) var(--s4); border-radius: var(--radius-s);
+  background: var(--ink); color: var(--bg); font-size: var(--t-s); font-weight: 600; text-align: center; pointer-events: none;
+}
+@media (min-width: 1000px) { .toast { bottom: var(--s5); } }
 .field-hint { margin-top: var(--s1); font-size: var(--t-s); color: var(--ink-2); }
 .field-error, .form-error { font-size: var(--t-s); font-weight: 600; color: var(--ball); }
 .field-error { margin-top: var(--s1); }
@@ -88,7 +102,7 @@ main:focus, h2:focus { outline: none; }
 .match-line { grid-column: 1 / -1; font-size: var(--t-s); color: var(--ink-2); font-variant-numeric: tabular-nums; }
 
 @media (hover: hover) {
-  .text-button:hover, .icon-button:hover { background: var(--raised); }
+  .text-button:hover, .icon-button:hover, .password-toggle:hover { background: var(--raised); }
   .match:hover .match-title { text-decoration: underline; text-underline-offset: 4px; }
 }
 @media (prefers-reduced-motion: reduce) { .skeleton-row { animation: none; } }

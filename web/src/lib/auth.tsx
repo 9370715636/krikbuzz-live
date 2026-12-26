@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { User } from '../../../shared/protocol.ts';
 import type { AuthState } from '../contracts.ts';
@@ -30,6 +30,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return saved;
   });
   const [asking, setAsking] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const announce = useCallback((text: string) => {
+    if (noticeTimer.current !== null) clearTimeout(noticeTimer.current);
+    setNotice(text);
+    noticeTimer.current = setTimeout(() => { setNotice(null); noticeTimer.current = null; }, 3500);
+  }, []);
+
+  useEffect(() => () => { if (noticeTimer.current !== null) clearTimeout(noticeTimer.current); }, []);
 
   const change = useCallback((next: Session | null) => {
     setToken(next?.token ?? null);
@@ -56,16 +66,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AuthState>(() => ({
     user: session?.user ?? null,
     token: session?.token ?? null,
-    async login(email, password) { change(await api<Session>('/api/auth/login', { method: 'POST', body: { email, password } })); },
-    async signup(name, email, password) { change(await api<Session>('/api/auth/signup', { method: 'POST', body: { name, email, password } })); },
-    logout() { change(null); },
+    async login(email, password) {
+      const next = await api<Session>('/api/auth/login', { method: 'POST', body: { email, password } });
+      change(next);
+      announce(`Signed in as ${next.user.name}.`);
+    },
+    async signup(name, email, password) {
+      const next = await api<Session>('/api/auth/signup', { method: 'POST', body: { name, email, password } });
+      change(next);
+      announce(`Account created. Signed in as ${next.user.name}.`);
+    },
+    logout() { change(null); announce('You signed out.'); },
     promptLogin() { setAsking(true); },
-  }), [session, change]);
+  }), [session, change, announce]);
 
   return (
     <Context value={value}>
       {children}
       {asking && <AuthSheet login={value.login} signup={value.signup} onClose={() => setAsking(false)} />}
+      {notice && <p className="toast" role="status" aria-live="polite">{notice}</p>}
     </Context>
   );
 }

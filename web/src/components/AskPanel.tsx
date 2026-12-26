@@ -10,6 +10,8 @@ import '../styles/panels.css';
 
 interface Entry { id: number; question: string; status: 'waiting' | 'answered' | 'failed'; text: string; grounded: boolean }
 const HISTORY = 4;
+const LIMIT = 300;
+const COUNTER_FROM = 240;
 const SUGGESTIONS = ['What is the score?', 'Who is the top scorer?', 'What happened in the last over?', 'Who has taken the most wickets?'];
 
 export function AskPanel({ matchId }: PanelProps) {
@@ -28,6 +30,8 @@ export function AskPanel({ matchId }: PanelProps) {
 
   const [latest, ...earlier] = entries;
   const busy = latest?.status === 'waiting';
+  const qLen = [...question].length;
+  const showCount = qLen >= COUNTER_FROM;
 
   async function ask(raw: string, spoken = false) {
     const q = raw.trim();
@@ -79,8 +83,8 @@ export function AskPanel({ matchId }: PanelProps) {
       <h2 className="pp-title" id={`${id}-title`}>Ask about this match</h2>
       <form className="ask-form" onSubmit={onSubmit}>
         <label className="pp-hidden" htmlFor={`${id}-q`}>Your question</label>
-        <input id={`${id}-q`} type="text" value={question} maxLength={300} autoComplete="off" enterKeyHint="send" readOnly={listening}
-          placeholder={listening ? 'Listening…' : 'Who is batting now?'} aria-describedby={`${id}-note`} onChange={(e) => setQuestion(e.target.value)} />
+        <input id={`${id}-q`} type="text" value={question} maxLength={LIMIT} autoComplete="off" enterKeyHint="send" readOnly={listening}
+          placeholder={listening ? 'Listening…' : 'Who is batting now?'} aria-describedby={showCount ? `${id}-note ${id}-count` : `${id}-note`} onChange={(e) => setQuestion(e.target.value)} />
         {voice.listen && (
           <button type="button" className="ask-mic" data-on={listening || undefined} aria-label={listening ? 'Stop listening' : 'Ask by voice'} disabled={busy} onClick={toggleListening}>
             {listening ? <Stop /> : <Mic />}
@@ -88,6 +92,11 @@ export function AskPanel({ matchId }: PanelProps) {
         )}
         <button type="submit" className="pp-button" disabled={!question.trim() || busy || listening}>Ask</button>
       </form>
+      {showCount && (
+        <p className="ask-count" id={`${id}-count`} data-over={qLen >= LIMIT || undefined}>
+          {qLen >= LIMIT ? `${LIMIT}/${LIMIT} characters (maximum reached)` : `${plural(LIMIT - qLen, 'character')} left`}
+        </p>
+      )}
       <p className="ask-voice" role="status">{listening ? 'Listening. Ask your question, then pause.' : voiceNote}</p>
       <p className="ask-note" id={`${id}-note`}>Answers come only from this match's data.</p>
 

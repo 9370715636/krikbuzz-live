@@ -7,13 +7,21 @@
 .brand b { color: var(--ball); }
 .brand-ball { fill: var(--ball); }
 .brand-seam { fill: none; stroke: var(--ball-ink); stroke-width: 1.4; }
-.top-name { display: none; max-width: 14ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-s); color: var(--ink-2); }
+.top-name {
+  order: 1; flex-basis: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  padding: 2px var(--s3) var(--s2) 0; border-top: 1px solid var(--line); font-size: var(--t-xs); color: var(--ink-2);
+}
+.top-name b { color: var(--ink); font-weight: 600; }
 @media (max-width: 400px) {
   .brand { font-size: 1rem; gap: 6px; }
   .brand svg { width: 24px; height: 24px; }
   .top .text-button { padding-inline: var(--s2); font-size: var(--t-s); }
 }
-@media (min-width: 560px) { .top-name { display: block; } }
+@media (min-width: 560px) {
+  .top-name { order: 0; flex-basis: auto; max-width: 14ch; padding: 0 var(--s1); border-top: 0; font-size: var(--t-s); }
+  .top-name b { color: var(--ink-2); font-weight: 400; }
+  .top-signed { display: none; }
+}
 
 .layout { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
 .column { min-width: 0; }

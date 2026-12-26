@@ -98,6 +98,8 @@
 .ask-mic { flex: none; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 2px solid var(--ink-2); border-radius: var(--radius-s); background: transparent; color: var(--ink); cursor: pointer; }
 .ask-mic[data-on] { background: var(--ball); border-color: var(--ball); color: var(--ball-ink); }
 .ask-mic:disabled { color: var(--ink-2); border-color: var(--line); cursor: not-allowed; }
+.ask-count { margin-top: var(--s1); font-size: var(--t-s); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.ask-count[data-over] { color: var(--ball); font-weight: 700; }
 .ask-voice:not(:empty) { padding-top: var(--s2); font-weight: 600; }
 .ask-note { color: var(--ink-2); font-size: var(--t-s); }
 .ask-note { margin-top: var(--s2); }
