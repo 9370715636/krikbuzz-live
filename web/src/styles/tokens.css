@@ -6,7 +6,7 @@
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px;
   --font: 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
   --font-num: 'Bahnschrift', 'Avenir Next Condensed', 'Roboto Condensed', 'sans-serif-condensed', 'Arial Narrow', var(--font);
-  --t-xs: .75rem; --t-s: .875rem; --t-m: 1rem; --t-l: 1.25rem; --t-xl: 1.75rem; --t-score: clamp(3.5rem, 20vw, 6.5rem);
+  --t-xs: .75rem; --t-s: .875rem; --t-m: 1rem; --t-l: 1.25rem; --t-xl: 1.75rem; --t-score: clamp(2.75rem, 1rem + 10.5vw, 6rem);
   /* The scoreboard itself: painted green boards with white figures. */
   --board: #0f4a30; --board-ink: #ffffff; --board-ink-2: #c4dccf; --board-line: #3b6d55;
   --mark-ink: #ffffff;

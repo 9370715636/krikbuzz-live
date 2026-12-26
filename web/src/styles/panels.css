@@ -34,8 +34,8 @@
 .pp-choice[data-checked] { background: var(--pitch); color: var(--pitch-ink); }
 .pp-choice[data-locked] { cursor: default; }
 .pp-choice[data-locked]:not([data-checked]) { color: var(--ink-2); }
-.pp-range { font-family: var(--font-num); font-size: var(--t-xl); line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; }
-.pp-unit { display: inline-flex; align-items: center; gap: 3px; min-height: 1.2em; font-size: var(--t-s); line-height: 1.2; }
+.pp-range { font-family: var(--font-num); font-size: clamp(1.375rem, 1rem + 2vw, 1.75rem); line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pp-unit { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 3px; min-height: 1.2em; font-size: clamp(0.75rem, 0.65rem + 0.5vw, 0.875rem); line-height: 1.2; }
 .pp-help { font-size: var(--t-s); color: var(--ink-2); }
 .pp-help { margin: var(--s2) 0 var(--s3); }
 .pp-panel form .pp-button { width: 100%; }
@@ -53,7 +53,7 @@
 /* Leaderboard */
 .lb-table .lb-name { width: 100%; text-align: left; overflow-wrap: anywhere; }
 .lb-table td:first-child, .lb-table th:first-child { text-align: left; padding-right: var(--s3); }
-.lb-rank, .lb-points { font-family: var(--font-num); font-size: var(--t-l); }
+.lb-rank, .lb-points { font-family: var(--font-num); font-size: var(--t-l); white-space: nowrap; }
 .lb-table .lb-points { font-weight: 700; }
 .lb-own { background: var(--raised); box-shadow: inset 0 2px var(--pitch), inset 0 -2px var(--pitch); }
 .lb-own .lb-name { font-weight: 700; }
@@ -62,7 +62,7 @@
 
 /* Chat */
 .ch-frame { position: relative; }
-.ch-log { height: clamp(15rem, 48dvh, 30rem); overflow-y: auto; overscroll-behavior: contain; border-block: 1px solid var(--line); }
+.ch-log { height: clamp(10rem, 46dvh, 30rem); overflow-y: auto; overscroll-behavior: contain; border-block: 1px solid var(--line); }
 .ch-message { padding: var(--s2) var(--s2) var(--s2) 0; border-bottom: 1px solid var(--line); }
 .ch-message:last-child { border-bottom: 0; }
 .ch-own { padding-left: var(--s3); background: var(--raised); }
@@ -87,8 +87,14 @@
 .ch-signin { width: 100%; margin-top: var(--s3); }
 
 /* Questions */
+.ask-panel { container: ask / inline-size; }
 .ask-form { display: flex; gap: var(--s2); }
 .ask-form input { flex: 1; min-width: 0; }
+@container ask (inline-size < 24rem) {
+  .ask-form:has(.ask-mic) { flex-wrap: wrap; }
+  .ask-form:has(.ask-mic) input { flex: 1 1 100%; }
+  .ask-form:has(.ask-mic) .pp-button { flex: 1; }
+}
 .ask-mic { flex: none; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 2px solid var(--ink-2); border-radius: var(--radius-s); background: transparent; color: var(--ink); cursor: pointer; }
 .ask-mic[data-on] { background: var(--ball); border-color: var(--ball); color: var(--ball-ink); }
 .ask-mic:disabled { color: var(--ink-2); border-color: var(--line); cursor: not-allowed; }
@@ -115,7 +121,7 @@
 .ask-history dd { margin: 0; overflow-wrap: anywhere; }
 
 /* Wicket alerts */
-.push-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); color: var(--ink); font-family: var(--font); line-height: 1.45; }
+.push-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); color: var(--ink); font-family: var(--font); line-height: 1.45; }
 .push-words { min-width: 0; }
 .push-label { margin: 0; font-size: var(--t-m); font-weight: 700; }
 .push-help { font-size: var(--t-s); color: var(--ink-2); }

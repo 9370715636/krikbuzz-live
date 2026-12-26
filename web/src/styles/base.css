@@ -4,7 +4,7 @@
 html {
   -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
   /* Keyboard focus must not land under the sticky score or the tab bar. */
-  scroll-padding: calc(64px + env(safe-area-inset-top)) 0 calc(72px + env(safe-area-inset-bottom));
+  scroll-padding: calc(64px + env(safe-area-inset-top)) 0 calc(76px + env(safe-area-inset-bottom));
 }
 body {
   margin: 0; background: var(--bg); color: var(--ink);
@@ -79,8 +79,8 @@ main:focus, h2:focus { outline: none; }
 .form-error:not(:empty) { margin: var(--s2) 0 var(--s3); }
 .switch { margin-top: var(--s3); }
 
-.matches li { display: flex; align-items: center; gap: var(--s3); border-top: 1px solid var(--line); }
-.match { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--s3); padding: var(--s3) 0; border: 0; background: transparent; text-align: left; }
+.matches li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); padding-block: var(--s1); border-top: 1px solid var(--line); }
+.match { flex: 1 1 12rem; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--s3); padding: var(--s3) 0; border: 0; background: transparent; text-align: left; }
 .match-title { font-weight: 700; }
 .match[aria-current] .match-title { color: var(--pitch); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
 .match-status { font-size: var(--t-s); font-weight: 600; color: var(--ink-2); }
