@@ -1,8 +1,8 @@
-# Render Blueprint: one web service and one Postgres database.
-# Both plans are free so that applying this file costs nothing, but free has real limits:
-#   - the service sleeps after 15 minutes without traffic and takes about a minute to wake, and
-#     no balls are bowled while it sleeps. "Always live" needs a paid plan (0.5c-512mb or larger).
-#   - the free database expires 30 days after it is created (0.1c-256mb is the smallest paid plan).
+# Render Blueprint: one web service backed by an external Postgres database (e.g. Supabase).
+# Using external Postgres avoids Render's 30-day free database expiry; co-locate it in Singapore
+# to match the web service region below and keep ball-write latency low.
+# Note: Render's free web plan still sleeps after 15 minutes without traffic and takes about a
+# minute to wake; "always live" needs a paid plan (0.5c-512mb or larger).
 services:
   - type: web
     name: krikbuzz-live
@@ -13,8 +13,9 @@ services:
     # Two instances would need Redis: see docs/DEPLOY.md before raising this.
     numInstances: 1
     envVars:
+      # External Postgres connection string (e.g. Supabase in Southeast Asia / Singapore).
       - key: DATABASE_URL
-        fromDatabase: { name: krikbuzz-db, property: connectionString }
+        sync: false
       - key: JWT_SECRET
         generateValue: true
       # Number of proxies in front. Check it after the first deploy: see docs/DEPLOY.md.
@@ -45,11 +46,3 @@ services:
         sync: false
       - key: LLM_MAX_PER_DAY
         sync: false
-
-databases:
-  - name: krikbuzz-db
-    plan: free
-    region: singapore
-    postgresMajorVersion: "18"
-    # Reachable from the service only.
-    ipAllowList: []
