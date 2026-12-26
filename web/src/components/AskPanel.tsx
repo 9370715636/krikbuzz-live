@@ -45,7 +45,8 @@ export function AskPanel({ matchId }: PanelProps) {
       settle({
         status: 'failed',
         text: status === 429 ? `That is a lot of questions. Try again in ${plural(retryAfterSeconds(err, 60), 'second')}.`
-          : status === 400 && err instanceof ApiFailure ? err.message
+          : status >= 500 ? 'We could not get an answer right now. Please try again.'
+          : status >= 400 && err instanceof ApiFailure ? err.message
           : 'We could not get an answer. Check your connection and try again.',
       });
     }
@@ -78,7 +79,7 @@ export function AskPanel({ matchId }: PanelProps) {
       <h2 className="pp-title" id={`${id}-title`}>Ask about this match</h2>
       <form className="ask-form" onSubmit={onSubmit}>
         <label className="pp-hidden" htmlFor={`${id}-q`}>Your question</label>
-        <input id={`${id}-q`} type="text" value={question} maxLength={200} autoComplete="off" enterKeyHint="send" readOnly={listening}
+        <input id={`${id}-q`} type="text" value={question} maxLength={300} autoComplete="off" enterKeyHint="send" readOnly={listening}
           placeholder={listening ? 'Listening…' : 'Who is batting now?'} aria-describedby={`${id}-note`} onChange={(e) => setQuestion(e.target.value)} />
         {voice.listen && (
           <button type="button" className="ask-mic" data-on={listening || undefined} aria-label={listening ? 'Stop listening' : 'Ask by voice'} disabled={busy} onClick={toggleListening}>

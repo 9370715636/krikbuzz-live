@@ -86,6 +86,7 @@ export class LiveEngine {
     this.running = false;
     this.epoch++;
     this.dropSocket();
+    this.early.clear();
     clearTimeout(this.retryTimer);
     clearTimeout(this.renderTimer);
     this.renderTimer = undefined;
@@ -144,6 +145,7 @@ export class LiveEngine {
     const epoch = ++this.epoch;
     clearTimeout(this.retryTimer);
     this.dropSocket();
+    this.early.clear();
     this.mustReload = false;
     if (!quiet) this.patch({ loading: this.snap.state === null, error: null });
     this.patch({ connection: this.downState() });
@@ -248,8 +250,10 @@ export class LiveEngine {
     this.socket = socket;
     socket.onmessage = (event) => {
       if (this.socket !== socket) return;
-      let message: ServerMessage;
-      try { message = JSON.parse(String(event.data)) as ServerMessage; } catch { return; }
+      let parsed: unknown;
+      try { parsed = JSON.parse(String(event.data)); } catch { return; }
+      if (!parsed || typeof parsed !== 'object' || typeof (parsed as { type?: unknown }).type !== 'string') return;
+      const message = parsed as ServerMessage;
       this.lastMessageAt = Date.now();
       this.handle(message);
       if (this.socket === socket) this.armSilence();
@@ -361,7 +365,12 @@ export class LiveEngine {
   }
 
   private onCommentary(seq: number, text: string, source: 'ai' | 'template'): void {
-    if (seq > this.lastSeq) { this.early.set(seq, { text, source }); return; }
+    if (seq > this.lastSeq) {
+      this.early.delete(seq);
+      this.early.set(seq, { text, source });
+      if (this.early.size > 50) this.early.delete(this.early.keys().next().value!);
+      return;
+    }
     if (!this.snap.balls.some((b) => b.seq === seq)) return;
     this.patch({ balls: this.snap.balls.map((b) => (b.seq === seq ? { ...b, commentary: text, commentarySource: source } : b)) });
   }

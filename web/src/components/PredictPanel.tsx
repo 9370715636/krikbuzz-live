@@ -20,7 +20,7 @@ export function PredictPanel({ matchId, live }: PanelProps) {
   const [reloads, setReloads] = useState(0);
   const [draft, setDraft] = useState<{ key: string; bucket: Bucket } | null>(null);
   const [saving, setSaving] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [noticeState, setNoticeState] = useState<{ key: string; text: string } | null>(null);
   const reload = useCallback(() => setReloads((n) => n + 1), []);
 
   const userId = user?.id ?? null;
@@ -42,6 +42,8 @@ export function PredictPanel({ matchId, live }: PanelProps) {
   const pick = status.open ? findPick(picks, status.window) : null;
   // A choice belongs to one over; when the over moves on it must not carry across.
   const chosen = pick?.bucket ?? (draft?.key === key ? draft.bucket : null);
+  const notice = noticeState?.key === key ? noticeState.text : null;
+  const setNotice = (text: string | null) => setNoticeState(text ? { key, text } : null);
 
   const playing = overInPlay(live.state);
   const playingPick = playing ? findPick(picks, playing) : null;
@@ -65,6 +67,8 @@ export function PredictPanel({ matchId, live }: PanelProps) {
       if (code === 'over_locked') { setNotice(`Over ${over} had already started, so that pick was not counted.`); reload(); }
       else if (code === 'already_predicted') { setNotice(`You already have a pick for over ${over}. The first one stands.`); reload(); }
       else if (err instanceof ApiFailure && err.status === 401) { setNotice('Please sign in again to lock it in.'); promptLogin(); }
+      else if (err instanceof ApiFailure && err.status >= 500) setNotice('Your pick could not be saved right now. Please try again.');
+      else if (err instanceof ApiFailure && err.status >= 400) setNotice(err.message);
       else setNotice('Your pick was not saved. Check your connection and try again.');
     } finally { setSaving(false); }
   }
