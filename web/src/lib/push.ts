@@ -1,4 +1,5 @@
 /** Wicket alerts: browser support checks and the subscribe/unsubscribe steps. */
+import { ApiFailure } from '../contracts.ts';
 import { api } from './api.ts';
 
 export type PushSupport = 'ok' | 'ios_install' | 'unsupported';
@@ -65,8 +66,17 @@ export async function turnAlertsOn(matchId: string): Promise<'on' | 'denied' | '
     await sub.unsubscribe();
     sub = null;
   }
+  const save = (s: PushSubscription) => api(`/api/matches/${encodeURIComponent(matchId)}/push`, { method: 'POST', body: { subscription: s.toJSON() } });
   sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
-  await api(`/api/matches/${encodeURIComponent(matchId)}/push`, { method: 'POST', body: { subscription: sub.toJSON() } });
+  try {
+    await save(sub);
+  } catch (err) {
+    // Another account may have left this browser's subscription registered; rotate it once.
+    if (!(err instanceof ApiFailure && err.status === 403)) throw err;
+    await sub.unsubscribe();
+    sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+    await save(sub);
+  }
   rememberMatch(matchId);
   return 'on';
 }

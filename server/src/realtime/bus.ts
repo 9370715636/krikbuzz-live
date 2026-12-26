@@ -67,6 +67,7 @@ export async function createBus(config: Pick<Config, 'redisUrl'>): Promise<Share
   });
   const subscribed = new Promise<void>((resolve) => {
     const attemptSubscribe = (): void => {
+      clearTimeout(resubscribeTimer);
       if (closed) return;
       sub.subscribe(CHANNEL).then(() => {
         if (subDown) console.log('[bus] redis sub connected');
