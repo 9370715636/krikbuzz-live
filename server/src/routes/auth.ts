@@ -10,7 +10,7 @@ const MINUTE = 60_000;
 const tooMany = (retryAfterMs: number): HttpError => new HttpError(429, 'rate_limited',
   'Too many attempts. Please wait and try again.', { 'Retry-After': String(Math.max(1, Math.ceil(retryAfterMs / 1000))) });
 
-export const authRoutes: RouteFactory = ({ auth, limiter, moderator }) => {
+export const authRoutes: RouteFactory = ({ auth, db, limiter, moderator }) => {
   const router = Router();
   /** ip+email -> when it may try again, after too many wrong passwords. */
   const lockedUntil = new Map<string, number>();
@@ -29,6 +29,10 @@ export const authRoutes: RouteFactory = ({ auth, limiter, moderator }) => {
     await limit(`signup-ip:${ip}`, 100, MINUTE);
     await limit(`signup:${who(ip, req.body)}`, 10, MINUTE);
     const fields = validateSignup(req.body ?? {});
+    if (db) {
+      const [exists] = await db.query('SELECT 1 FROM users WHERE email = $1', [fields.email]);
+      if (exists) throw new HttpError(409, 'email_taken', 'That email is already registered.');
+    }
     // Names are often run together ("BadWord99"), which hides the words from the rules, so also check them apart.
     const apart = fields.name.replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2').replace(/[\d_]+/g, ' ').trim();
     for (const text of new Set([fields.name, apart || fields.name])) {
@@ -54,8 +58,13 @@ export const authRoutes: RouteFactory = ({ auth, limiter, moderator }) => {
         // The 10th failure within 5 minutes locks the pair; good logins never count.
         const fail = await limiter.hit(`login-fail:${key}`, 9, 5 * MINUTE);
         if (!fail.ok) {
-          if (lockedUntil.size >= 10_000) lockedUntil.clear();
-          lockedUntil.set(key, Date.now() + Math.max(1000, fail.retryAfterMs));
+          const now = Date.now();
+          if (lockedUntil.size >= 10_000) {
+            for (const [k, until] of lockedUntil) if (until <= now) lockedUntil.delete(k);
+            while (lockedUntil.size >= 10_000) lockedUntil.delete(lockedUntil.keys().next().value!);
+          }
+          lockedUntil.delete(key);
+          lockedUntil.set(key, now + Math.max(1000, fail.retryAfterMs));
         }
       }
       throw err;

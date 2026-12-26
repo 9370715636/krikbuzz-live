@@ -68,3 +68,17 @@ it('starts even when redis is unreachable', async () => {
   await bus.publish('demo', msg(7));
   expect(got).toEqual([7]);
 }, 10_000);
+
+it('redis: ignores malformed null/partial envelopes without crashing', async () => {
+  const redis = await startMiniRedis();
+  cleanup.push(() => redis.stop());
+  const a = await connect(redis.url);
+  const b = await connect(redis.url);
+  const { Redis } = await import('ioredis');
+  const raw = new Redis(redis.url);
+  cleanup.push(async () => { raw.disconnect(); });
+  await raw.publish('krikbuzz:live', 'null');
+  await raw.publish('krikbuzz:live', '{"from":"other"}');
+  await a.bus.publish('demo', msg(42));
+  await expect.poll(() => b.got).toEqual([42]);
+});

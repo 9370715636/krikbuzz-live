@@ -8,6 +8,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { generateRequestDetails } from 'web-push';
 import type { Ball, User } from '../../shared/protocol.ts';
 import { pushRoutes } from '../../server/src/routes/push.ts';
+import { createMemoryLimiter } from '../../server/src/realtime/rate-limit.ts';
 import { createPush } from '../../server/src/services/push.ts';
 import type { PushSender } from '../../server/src/services/push.ts';
 import type { AppContext, Auth, Db, Push } from '../../server/src/types.ts';
@@ -202,20 +203,31 @@ describe('onBall', () => {
   });
 });
 
-it('serves the push API', async () => {
-  const user: User = { id: 'u1', email: 'u1@secret.test', name: 'Fan One', role: 'fan' };
-  const auth = { verify: async (t: string) => (t === 'good' ? user : null) } as Auth;
-  const onError: ErrorRequestHandler = (err, _req, res, _next) => { res.status(err.status ?? 500).json({ error: err.message, code: err.code }); };
-  const server = express().use(express.json()).use('/api', pushRoutes({ auth, push } as AppContext)).use(onError).listen(0);
+it('serves the push API and enforces ownership and rate limits', async () => {
+  await db.query("INSERT INTO users (id, email, name, password_hash) VALUES ('u2', 'u2@secret.test', 'Fan Two', 'x') ON CONFLICT DO NOTHING");
+  const u1: User = { id: 'u1', email: 'u1@secret.test', name: 'Fan One', role: 'fan' };
+  const u2: User = { id: 'u2', email: 'u2@secret.test', name: 'Fan Two', role: 'fan' };
+  const auth = { verify: async (t: string) => (t === 'good' ? u1 : t === 'other' ? u2 : null) } as Auth;
+  const limiter = createMemoryLimiter();
+  const onError: ErrorRequestHandler = (err, _req, res, _next) => { res.status(err.status ?? 500).set(err.headers ?? {}).json({ error: err.message, code: err.code }); };
+  const server = express().use(express.json()).use('/api', pushRoutes({ auth, push, limiter } as unknown as AppContext)).use(onError).listen(0);
   try {
     const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
-    const call = (method: string, body: unknown, token = 'good') => fetch(`${base}/matches/${M}/push`, { method, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const call = (method: string, body: unknown, token = 'good', matchId = M) => fetch(`${base}/matches/${matchId}/push`, { method, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(body) });
     expect(await (await fetch(`${base}/push/key`)).json()).toEqual({ publicKey: push.publicKey });
     expect((await call('POST', { subscription: subFor(fcm('a')) }, 'stale')).status).toBe(401);
     expect((await call('POST', { subscription: subFor('https://localhost/') })).status).toBe(400);
     expect((await call('POST', { subscription: subFor(fcm('a')) })).status).toBe(201);
+    expect((await call('POST', { subscription: subFor(fcm('a')) }, 'other')).status).toBe(403);
     expect((await call('DELETE', { endpoint: fcm('a') }, 'stale')).status).toBe(401);
+    expect((await call('DELETE', { endpoint: fcm('a') }, 'other')).status).toBe(200);
+    expect(await endpoints()).toEqual([fcm('a')]);
+    expect((await call('DELETE', { endpoint: fcm('a') }, 'good', 'final')).status).toBe(200);
+    expect(await endpoints()).toEqual([fcm('a')]);
     expect((await call('DELETE', { endpoint: fcm('a') })).status).toBe(200);
     expect(await endpoints()).toEqual([]);
-  } finally { server.close(); server.closeAllConnections(); }
+    // 20 requests/min per user (u1 already used 4: 400, 201, 200 wrong match, 200 delete).
+    for (let i = 0; i < 16; i++) expect((await call('DELETE', { endpoint: fcm('missing') })).status).toBe(200);
+    expect((await call('DELETE', { endpoint: fcm('missing') })).status).toBe(429);
+  } finally { await limiter.close(); server.close(); server.closeAllConnections(); }
 });

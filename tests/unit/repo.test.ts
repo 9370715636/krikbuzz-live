@@ -128,6 +128,12 @@ describe('repo', () => {
     expect(await repo.ballsOfGame('demo', 1)).toEqual([]);
     expect(await repo.ballsSince('demo', 0)).toEqual([next]);
     expect(await db.query('SELECT status FROM predictions')).toEqual([{ status: 'scored' }]);
+
+    await db.query("INSERT INTO chat_messages (match_id, user_id, name, text) SELECT 'demo', 'u', 'U', 'msg ' || g FROM generate_series(1, 505) g");
+    await repo.prune('demo', 1);
+    expect(await db.query<{ c: number }>('SELECT count(*)::int AS c FROM chat_messages WHERE match_id = $1', ['demo'])).toEqual([{ c: 500 }]);
+    const indexes = (await db.query<{ indexname: string }>("SELECT indexname FROM pg_indexes WHERE indexname IN ('predictions_match_status', 'push_match', 'push_user_created')")).map((r) => r.indexname).sort();
+    expect(indexes).toEqual(['predictions_match_status', 'push_match', 'push_user_created']);
   });
 });
 

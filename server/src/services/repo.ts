@@ -101,6 +101,10 @@ export function createRepo(db: Db): Repo {
         await q.query(`DELETE FROM balls WHERE ${old}`, [matchId, keepGames]);
         await q.query(`DELETE FROM innings_summaries WHERE ${old}`, [matchId, keepGames]);
         await q.query(`DELETE FROM predictions WHERE status = 'pending' AND ${old}`, [matchId, keepGames]);
+        await q.query(
+          `DELETE FROM chat_messages WHERE match_id = $1 AND id NOT IN (
+             SELECT id FROM chat_messages WHERE match_id = $1 ORDER BY id DESC LIMIT 500)`,
+          [matchId]);
       });
     },
   };

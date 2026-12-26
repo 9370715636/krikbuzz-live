@@ -223,6 +223,23 @@ describe('auth over HTTP', () => {
     const all = await Promise.all(Array.from({ length: 60 }, (_, i) => post('/auth/signup', { email: `crowd${i}@example.com`, password: 'password-1', name: `Fan ${i}` })));
     expect(all.every((r) => r.status === 201)).toBe(true);
   });
+
+  it('skips AI moderation for duplicate-email signups', async () => {
+    const moderator = { check: vi.fn(async () => ({ allowed: true, reason: null, by: 'ai' as const })) };
+    const limiter: RateLimiter = { async hit() { return { ok: true, retryAfterMs: 0 }; }, async close() {} };
+    const app = express().use(express.json()).use(authRoutes({ auth, db, limiter, moderator } as unknown as AppContext));
+    app.use(((err: HttpError, _req, res, _next) => { res.status(err.status ?? 500).json({ code: err.code }); }) as ErrorRequestHandler);
+    const dupServer = app.listen(0);
+    await new Promise<void>((done) => { dupServer.once('listening', done); });
+    try {
+      const r = await fetch(`http://127.0.0.1:${(dupServer.address() as AddressInfo).port}/auth/signup`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'web@example.com', password: 'password-1', name: 'Again' }),
+      });
+      expect([r.status, await r.json()]).toEqual([409, { code: 'email_taken' }]);
+      expect(moderator.check).not.toHaveBeenCalled();
+    } finally { dupServer.close(); dupServer.closeAllConnections(); }
+  });
 });
 
 describe('client address', () => {

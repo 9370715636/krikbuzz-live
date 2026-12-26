@@ -44,23 +44,43 @@ export async function createBus(config: Pick<Config, 'redisUrl'>): Promise<Share
   const pub = new Redis(config.redisUrl, { ...options, enableOfflineQueue: false });
   const sub = new Redis(config.redisUrl, { ...options });
 
-  let down = false;
-  for (const client of [pub, sub]) {
-    client.on('error', (err: Error) => {
-      if (!down) console.error('[bus] redis unavailable, delivering locally:', err.message);
-      down = true;
-    });
-  }
-  pub.on('ready', () => { if (down) console.log('[bus] redis connected'); down = false; });
+  let closed = false;
+  let pubDown = false;
+  let subDown = false;
+  let resubscribeTimer: NodeJS.Timeout | undefined;
+  pub.on('error', (err: Error) => {
+    if (!pubDown) console.error('[bus] redis pub unavailable, delivering locally:', err.message);
+    pubDown = true;
+  });
+  sub.on('error', (err: Error) => {
+    if (!subDown) console.error('[bus] redis sub unavailable, delivering locally:', err.message);
+    subDown = true;
+  });
+  pub.on('ready', () => { if (pubDown) console.log('[bus] redis pub connected'); pubDown = false; });
   sub.on('message', (_channel: string, raw: string) => {
-    let envelope: { from: string; matchId: string; msg: ServerMessage };
+    let envelope: unknown;
     try { envelope = JSON.parse(raw); } catch { return; }
-    if (envelope.from !== self) local.deliver(envelope.matchId, envelope.msg);
+    if (!envelope || typeof envelope !== 'object') return;
+    const { from, matchId, msg } = envelope as { from?: unknown; matchId?: unknown; msg?: unknown };
+    if (typeof from !== 'string' || from === self || typeof matchId !== 'string' || !msg || typeof msg !== 'object') return;
+    local.deliver(matchId, msg as ServerMessage);
   });
   const subscribed = new Promise<void>((resolve) => {
-    sub.on('ready', () => {
-      sub.subscribe(CHANNEL).then(() => resolve(), (err: Error) => console.error('[bus] subscribe failed:', err.message));
-    });
+    const attemptSubscribe = (): void => {
+      if (closed) return;
+      sub.subscribe(CHANNEL).then(() => {
+        if (subDown) console.log('[bus] redis sub connected');
+        subDown = false;
+        resolve();
+      }, (err: Error) => {
+        console.error('[bus] subscribe failed:', err.message);
+        if (!closed && sub.status === 'ready') {
+          resubscribeTimer = setTimeout(attemptSubscribe, 1000);
+          resubscribeTimer.unref();
+        }
+      });
+    };
+    sub.on('ready', attemptSubscribe);
   });
   // The ping makes socketTimeout notice a connection that died silently.
   const ping = setInterval(() => {
@@ -83,7 +103,9 @@ export async function createBus(config: Pick<Config, 'redisUrl'>): Promise<Share
       pub.publish(CHANNEL, JSON.stringify({ from: self, matchId, msg })).catch(() => {});
     },
     async close() {
+      closed = true;
       clearInterval(ping);
+      clearTimeout(resubscribeTimer);
       pub.disconnect();
       sub.disconnect();
     },

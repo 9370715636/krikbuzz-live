@@ -89,7 +89,7 @@ export interface Predictions {
 /** services/chat.ts: createChat({db, repo, bus, moderator, limiter}): Chat */
 export interface Chat { send(matchId: string, user: User, text: string): Promise<ChatMessage>; recent(matchId: string, limit?: number): Promise<ChatMessage[]> }
 /** services/push.ts: createPush({db, config}): Promise<Push>. VAPID keys kept in settings. */
-export interface Push { publicKey: string; subscribe(matchId: string, userId: string | null, sub: unknown): Promise<void>; unsubscribe(endpoint: string): Promise<void>; onBall(ball: Ball): Promise<void> }
+export interface Push { publicKey: string; subscribe(matchId: string, userId: string | null, sub: unknown): Promise<void>; unsubscribe(endpoint: string, scope?: { userId: string; matchId: string }): Promise<void>; onBall(ball: Ball): Promise<void> }
 /** services/auth.ts: createAuth({db, config}): Promise<Auth>. Seeds the admin from config. */
 export interface Auth { signup(b: { email: string; password: string; name: string }): Promise<{ token: string; user: User }>; login(b: { email: string; password: string }): Promise<{ token: string; user: User }>; verify(token: string): Promise<User | null> }
 

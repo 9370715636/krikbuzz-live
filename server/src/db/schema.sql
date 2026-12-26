@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS predictions (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (match_id, user_id, game, innings, over_no));
 CREATE INDEX IF NOT EXISTS predictions_pending ON predictions (match_id, game, innings, over_no) WHERE status = 'pending';
+CREATE INDEX IF NOT EXISTS predictions_match_status ON predictions (match_id, status);
 CREATE TABLE IF NOT EXISTS chat_messages (
   id SERIAL PRIMARY KEY, match_id TEXT NOT NULL REFERENCES matches(id), user_id TEXT NOT NULL REFERENCES users(id),
   name TEXT NOT NULL, text TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now());
@@ -33,4 +34,6 @@ CREATE TABLE IF NOT EXISTS innings_summaries (
 CREATE TABLE IF NOT EXISTS push_subscriptions (
   endpoint TEXT PRIMARY KEY, user_id TEXT REFERENCES users(id), match_id TEXT NOT NULL REFERENCES matches(id),
   payload JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS push_match ON push_subscriptions (match_id);
+CREATE INDEX IF NOT EXISTS push_user_created ON push_subscriptions (user_id, created_at DESC);
 CREATE TABLE IF NOT EXISTS leases (name TEXT PRIMARY KEY, holder TEXT NOT NULL, expires_at TIMESTAMPTZ NOT NULL);

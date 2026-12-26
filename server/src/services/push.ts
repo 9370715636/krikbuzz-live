@@ -15,6 +15,7 @@ const MAX_STRIKES = 3;
 const RETRYABLE = new Set([408, 413, 425, 429]);
 const MAX_PER_USER = 10;
 const MAX_ENDPOINT = 2048;
+const MAX_STRIKES_ENTRIES = 10_000;
 
 /** Rejects with an error carrying `statusCode` when the push service refuses. */
 export type PushSender = (subscription: PushSubscription, payload: string) => Promise<unknown>;
@@ -73,6 +74,11 @@ export async function createPush({ db, config, send }: { db: Db; config: Pick<Co
 
   /** Failures in a row per endpoint; 0 means the last send worked, missing means never tried since boot. */
   const strikes = new Map<string, number>();
+  const setStrike = (endpoint: string, count: number): void => {
+    strikes.delete(endpoint);
+    strikes.set(endpoint, count);
+    if (strikes.size > MAX_STRIKES_ENTRIES) strikes.delete(strikes.keys().next().value!);
+  };
   let warnedAboutKeys = false;
 
   return {
@@ -82,10 +88,13 @@ export async function createPush({ db, config, send }: { db: Db; config: Pick<Co
       const sub = parseSubscription(raw);
       const [match] = await db.query('SELECT 1 AS x FROM matches WHERE id = $1', [matchId]);
       if (!match) throw new HttpError(404, 'not_found', 'Match not found');
-      await db.query(
+      const saved = await db.query(
         `INSERT INTO push_subscriptions (endpoint, user_id, match_id, payload) VALUES ($1, $2, $3, $4::jsonb)
          ON CONFLICT (endpoint) DO UPDATE SET user_id = excluded.user_id, match_id = excluded.match_id,
-           payload = excluded.payload, created_at = now()`, [sub.endpoint, userId, matchId, JSON.stringify(sub)]);
+           payload = excluded.payload, created_at = now()
+         WHERE push_subscriptions.user_id IS NULL OR push_subscriptions.user_id = excluded.user_id
+         RETURNING endpoint`, [sub.endpoint, userId, matchId, JSON.stringify(sub)]);
+      if (saved.length === 0) throw new HttpError(403, 'forbidden', 'This push subscription belongs to another account.');
       // Keeps one account from making us send to thousands of made-up endpoints.
       if (userId) {
         await db.query(
@@ -94,8 +103,14 @@ export async function createPush({ db, config, send }: { db: Db; config: Pick<Co
       }
     },
 
-    async unsubscribe(endpoint) {
-      await db.query('DELETE FROM push_subscriptions WHERE endpoint = $1', [parseEndpoint(endpoint)]);
+    async unsubscribe(endpoint, scope) {
+      const parsed = parseEndpoint(endpoint);
+      if (scope) {
+        await db.query('DELETE FROM push_subscriptions WHERE endpoint = $1 AND user_id = $2 AND match_id = $3',
+          [parsed, scope.userId, scope.matchId]);
+      } else {
+        await db.query('DELETE FROM push_subscriptions WHERE endpoint = $1', [parsed]);
+      }
     },
 
     async onBall(ball) {
@@ -128,7 +143,7 @@ export async function createPush({ db, config, send }: { db: Db; config: Pick<Co
           const { endpoint } = next;
           try {
             await withTimeout(deliver(next.payload, payload));
-            strikes.set(endpoint, 0);
+            setStrike(endpoint, 0);
             acceptedBy.add(new URL(endpoint).hostname);
             answered = true;
             delivered++;
@@ -146,7 +161,7 @@ export async function createPush({ db, config, send }: { db: Db; config: Pick<Co
 
       const strike = (endpoint: string): void => {
         const count = (strikes.get(endpoint) ?? 0) + 1;
-        strikes.set(endpoint, count);
+        setStrike(endpoint, count);
         if (count >= MAX_STRIKES) gone.push(endpoint);
       };
       // If nobody answered, the fault is probably our own network: blaming the rows would wipe every real fan.

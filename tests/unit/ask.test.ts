@@ -73,6 +73,15 @@ describe('answers without a model, in the chase', () => {
     expect(r).toMatchObject({ intent, grounded: true });
   });
 
+  it('reads ballsOfGame only once per question', async () => {
+    const base = fakeRepo(chase);
+    let reads = 0;
+    const repo = { ...base, ballsOfGame: async (id: string, game: number) => { reads++; return base.ballsOfGame(id, game); } };
+    const r = await createAsker({ llm: llmOff, repo }).ask('m1', 'what is the score');
+    expect(r.grounded).toBe(true);
+    expect(reads).toBe(1);
+  });
+
   it('gives the batting figures the deliveries add up to', async () => {
     for (const name of ['Arjun Rao', 'Imran Dickson', 'Kabir Menon', 'Uday Bansal', 'Varun Kaul', 'Wasim Naqvi']) {
       const faced = chase.balls.filter((b) => b.batter === name);

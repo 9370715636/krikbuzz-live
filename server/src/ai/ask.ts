@@ -1,4 +1,5 @@
 import type { Ball, BatterLine, BowlerLine, InningsCard, MatchState } from '../../../shared/protocol.ts';
+import { initialState, reduceBalls } from '../../../shared/scoring.ts';
 import { HttpError } from '../errors.ts';
 import type { Asker, Llm, Repo } from '../types.ts';
 import { canonical, numbersIn, parseObject, plural, within } from './facts.ts';
@@ -404,13 +405,16 @@ async function byModel(llm: Llm, question: string, q: string, state: MatchState)
 
 // ---------- Asker ----------
 
-export function createAsker({ llm, repo }: { llm: Llm; repo: Pick<Repo, 'getState' | 'ballsOfGame'> }): Asker {
+export function createAsker({ llm, repo }: { llm: Llm; repo: Pick<Repo, 'getMatch' | 'ballsOfGame'> }): Asker {
   return {
     async ask(matchId, raw) {
       const question = typeof raw === 'string' ? raw.normalize('NFKC').replace(/[\p{Cc}\p{Cf}]+/gu, ' ').trim() : '';
       if (!question || [...question].length > 300) throw new HttpError(400, 'bad_request', 'Ask a question of 1 to 300 characters.');
-      const state = await repo.getState(matchId);
-      if (!state) throw new HttpError(404, 'not_found', 'Match not found');
+      const match = await repo.getMatch(matchId);
+      if (!match) throw new HttpError(404, 'not_found', 'Match not found');
+      const balls = await repo.ballsOfGame(matchId, match.current_game);
+      const state = reduceBalls(matchId, match.teams, match.overs, balls)
+        ?? initialState(matchId, match.current_game, match.teams, match.overs, match.last_seq);
 
       const q = plain(question);
       if (INJECTION.test(q) || OFF_TOPIC.test(q) || NOT_KEPT.test(q)) return refuse();
@@ -434,8 +438,6 @@ export function createAsker({ llm, repo }: { llm: Llm; repo: Pick<Repo, 'getStat
       } else if (llm.enabled) it = await byModel(llm, question, q, state);
       if (!it) return refuse();
 
-      // A ball bowled between the two reads must not make the answer disagree with itself.
-      const balls = (await repo.ballsOfGame(matchId, state.game)).filter((b) => b.seq <= state.lastSeq);
       try {
         return { answer: compute(state, balls, it), grounded: true, intent: it.name };
       } catch (err) {
