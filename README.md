@@ -24,7 +24,7 @@ A mobile-first real-time cricket match centre with ball-by-ball updates, gapless
 |---|---|---|
 | **M1 — Auth & roles** | ✅ Verified | `scrypt` hashes (`N=16384, r=8, p=5`), HMAC HS256 JWT with password-change stamp, `fan` / `admin` enforced server-side (`POST /api/matches/:id/simulate` is admin-only), duplicate-email check before AI moderation, bounded lockout map. |
 | **M2 — Live feed & scorecard** | ✅ Verified | Monotonic `seq`, PK `(match_id, seq)`, exact legal-ball overs, wides/no-balls/byes/leg-byes, run rates, innings transitions, looping `demo` match. Verified by 200 seeded games + independent recount contract test. |
-| **M3 — Realtime WebSocket & replay** | ✅ Local / ⚠️ Live tuning | Zero loss/duplication/reordering verified locally (`50` clients, `max 8 ms` receipt, `5 ms` spread) and on Render (`50` clients, `0` missed/dup/reordered). Live latency/gap currently affected by cross-region DB RTT and free-tier resources (see [Verification Results](#verification-results)). |
+| **M3 — Realtime WebSocket & replay** | ✅ Verified | Zero loss/dup/reorder verified locally (`50` clients, `max 8 ms` receipt, `5 ms` spread) **and live on Render + Singapore Postgres** (`50` clients, `1000/1000` deliveries, `0` missed/dup/reordered, `max 277 ms` spread, `279 ms` above fastest, `2002 ms` max ball gap). |
 | **M4 — Predictions & leaderboard** | ✅ Verified | Buckets `0-5`, `6-10`, `11+`, locked at first ball, `10 / 3 / 0` scoring, atomic DB updates, voided unbowled overs, cumulative leaderboard with deterministic tie-breaks. |
 | **M5 — Fan chat & moderation** | ✅ Verified | Realtime broadcast, `5 / 10 s` sliding window (blocked attempts count), English + Hindi/Hinglish/Devanagari + homoglyph/leet rules + optional LLM check returning HTTP `422`. Falls back to rules if LLM times out (`2500 ms`) or hits quota. |
 | **M6a — AI commentary** | ✅ Implemented *(batched)* | Never blocks the live feed; every line checked against ball facts. Intentionally batches 3–6 balls every `6 s` and skips when unwatched or over budget to respect free-tier quotas, filling remaining balls with labelled `template` lines. |
@@ -52,12 +52,14 @@ A mobile-first real-time cricket match centre with ball-by-ball updates, gapless
 | `node tests/load/fanout.ts --url http://127.0.0.1:3199 --clients 50 --seconds 25` | ✅ **PASS** — `500/500` deliveries, `0` missed/dup/reordered, `20` reconnects, `p50 3 / p95 6 / p99 8 / max 8 ms`, viewer spread `max 5 ms`, avg `573 bytes/ball` |
 | `node tests/live/ai-live.ts summary moderation ask --only="butchered\|dangerous"` | ✅ **3/3 HTTP 200** (`gemini-3.5-flash-lite`) — summary `ai` `875 ms`; ask `top_scorer` `3678 ms` (grounded); moderation valid JSON `4605 ms` *(over `2500 ms` app timeout → rules fallback)* |
 
-### Live deployment check (`https://krikbuzz-live-3k27.onrender.com`)
+### Live deployment check (`https://krikbuzz-live-3k27.onrender.com`, Render Singapore + Supabase Singapore)
 
 - `GET /api/health` → `200 { "status": "ok" }`
-- `node tests/load/fanout.ts --url https://krikbuzz-live-3k27.onrender.com --clients 50 --seconds 25` (2026-12-26):
-  - **Correctness:** `balls 403..411` (`450` deliveries expected) — **`0` missed, `0` duplicated, `0` reordered**, `20` reconnects, avg `567 bytes/ball`.
-  - **Observed latency/gap caveat (FAIL on strict 1 s SLA):** `ball.ts` to receipt `p50 2072 / p95 7975 / max 12292 ms` (`fastest 2015 ms` clock offset); viewer spread `p50 358 / max 4343 ms`; longest ball gap `3296 ms`; 1 reconnect closed before upgrade completed. *(Tracked under [Known Limitations](#known-limitations--what-id-improve-next) — expected root causes: cross-region app ↔ DB RTT and free-tier CPU/proxy jitter.)*
+- `node tests/load/fanout.ts --url https://krikbuzz-live-3k27.onrender.com --clients 50 --seconds 40` (2026-12-27):
+  - **Result:** ✅ **PASS** — `balls 210..229` (`20` bowled, `1000` deliveries expected)
+  - **Reliability:** **`0` missed, `0` duplicated, `0` reordered**, `20` reconnects (all succeeded), avg `571 bytes/ball`
+  - **Latency:** `ball.ts` to receipt `p50 1159 / p95 1169 / p99 1191 / max 1425 ms` *(fastest `1146 ms` clock offset → `max 279 ms` above fastest)*; **first-to-last viewer spread `p50 21 / p95 167 / p99 277 / max 277 ms`**; **longest ball gap `2002 ms`**
+- **Optimization win (before → after):** Initially Supabase sat in Ireland while Render ran in Singapore (`4343 ms` max viewer spread, `3296 ms` max ball gap, 1 failed reconnect). Co-locating Supabase in **Singapore** (`ap-southeast-1`) with `BALL_INTERVAL_MS=2000` cut viewer spread by **94%** (`4343 → 277 ms`, `p50 358 → 21 ms`) and dropped ball gap to `2002 ms`.
 
 ---
 
@@ -174,7 +176,7 @@ Full specification, error codes, and WS close codes: [docs/API.md](docs/API.md).
 
 ## Known Limitations & What I'd Improve Next
 
-1. **Co-locate DB & app region (and always-on hosting):** Cross-region app ↔ DB RTT adds latency to every ball transaction and pushed live `fanout.ts` above `3 s` between balls. Move Postgres to the same region as Render and run an always-on tier (free tier sleeps after 15 min idle and free DBs expire after 30 days).
+1. **Always-on Render plan for guaranteed uptime:** Render and Supabase are now co-located in Singapore (live 50-client test passes with `max 277 ms` spread), though Render's free web plan still sleeps after 15 min without traffic. Use an always-on plan (`0.5c-512mb`) for zero-sleep availability.
 2. **Add Groq ahead of Gemini for low-latency AI moderation:** Cold Gemini calls exceeded `AI_TIMEOUT_MS = 2500` (`4605 ms` observed), triggering regex fallback. Putting a fast provider first keeps contextual LLM moderation responsive.
 3. **Horizontal scaling to 100k fans** (details in [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md)):
    - Shard & batch chat into ~500-fan rooms (chat's $O(n^2)$ fan-out breaks first around ~13k fans at 1% sending 1 msg/min).
