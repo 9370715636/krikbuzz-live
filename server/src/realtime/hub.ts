@@ -245,7 +245,7 @@ export function createHub(options: HubOptions): Hub {
     const matchId = params.get('matchId');
     const since = params.get('since');
     if (overLimit(ws, req)) return refuse(ws, 4429, 'Too many connections from this address');
-    if (!matchId) return refuse(ws, 4400, 'matchId is required');
+    if (!matchId || matchId.length > 64) return refuse(ws, 4400, 'matchId is required');
     if (since !== null && !/^\d{1,9}$/.test(since)) return refuse(ws, 4400, 'since must be a whole number, 0 or more');
 
     let room = rooms.get(matchId);

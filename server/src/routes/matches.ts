@@ -1,7 +1,8 @@
 import { once } from 'node:events';
 import { Router } from 'express';
 import type { Response } from 'express';
-import type { Ball } from '../../../shared/protocol.ts';
+import type { Ball, MatchSummary } from '../../../shared/protocol.ts';
+import { initialState, reduceBalls } from '../../../shared/scoring.ts';
 import { HttpError } from '../errors.ts';
 import { clientKey } from '../services/client-ip.ts';
 import type { MatchRow, RouteFactory } from '../types.ts';
@@ -76,12 +77,24 @@ export const matchesRoutes: RouteFactory = ({ repo, limiter }) => {
     throw new HttpError(429, 'rate_limited', `Too many requests. Try again in ${seconds}s.`, { 'Retry-After': String(seconds) });
   };
 
-  router.get('/matches', async (_req, res) => { res.json({ matches: await repo.listMatches() }); });
+  router.get('/matches', async (req, res) => {
+    await limit(`matches:${clientKey(req)}`, READS_PER_MINUTE);
+    res.json({ matches: await repo.listMatches() });
+  });
 
   router.get('/matches/:id', async (req, res) => {
-    const [matches, state] = await Promise.all([repo.listMatches(), repo.getState(req.params.id)]);
-    const match = matches.find((m) => m.id === req.params.id);
-    if (!match || !state) throw notFound();
+    await limit(`match:${clientKey(req)}`, READS_PER_MINUTE);
+    const m = await known(req.params.id);
+    const balls = await repo.ballsOfGame(m.id, m.current_game);
+    const last = balls.at(-1) ?? null;
+    const match: MatchSummary = {
+      id: m.id, title: m.title, status: m.status, loop: m.loop, teams: m.teams, oversPerInnings: m.overs,
+      game: m.current_game, lastSeq: m.last_seq,
+      score: last?.score ?? null, battingTeam: last?.battingTeam ?? null, innings: last?.innings ?? 1,
+      target: last?.target ?? null, result: last?.result ?? null,
+    };
+    const state = reduceBalls(m.id, m.teams, m.overs, balls)
+      ?? initialState(m.id, m.current_game, m.teams, m.overs, m.last_seq);
     res.json({ match, state });
   });
 
@@ -104,6 +117,7 @@ export const matchesRoutes: RouteFactory = ({ repo, limiter }) => {
   });
 
   router.get('/matches/:id/summaries', async (req, res) => {
+    await limit(`summaries:${clientKey(req)}`, READS_PER_MINUTE);
     await known(req.params.id);
     res.json({ summaries: await repo.getSummaries(req.params.id) });
   });

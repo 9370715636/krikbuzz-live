@@ -24,12 +24,12 @@ A mobile-first real-time cricket match centre with ball-by-ball updates, gapless
 |---|---|---|
 | **M1 — Auth & roles** | ✅ Verified | `scrypt` hashes (`N=16384, r=8, p=5`), HMAC HS256 JWT with password-change stamp, `fan` / `admin` enforced server-side (`POST /api/matches/:id/simulate` is admin-only), duplicate-email check before AI moderation, bounded lockout map. |
 | **M2 — Live feed & scorecard** | ✅ Verified | Monotonic `seq`, PK `(match_id, seq)`, exact legal-ball overs, wides/no-balls/byes/leg-byes, run rates, innings transitions, looping `demo` match. Verified by 200 seeded games + independent recount contract test. |
-| **M3 — Realtime WebSocket & replay** | ✅ Verified | Zero loss/dup/reorder verified locally (`50` clients, `max 8 ms` receipt, `5 ms` spread) **and live on Render + Singapore Postgres** (`50` clients, `1000/1000` deliveries, `0` missed/dup/reordered, `max 277 ms` spread, `279 ms` above fastest, `2002 ms` max ball gap). |
+| **M3 — Realtime WebSocket & replay** | ✅ Verified | Zero loss/dup/reorder verified locally (`50` clients, `max 8 ms` receipt, `5 ms` spread) **and live on Render + Singapore Postgres** (`50` clients, `800/800` deliveries, `0` missed/dup/reordered, `max 136 ms` spread, `208 ms` above fastest, `2006 ms` max ball gap). |
 | **M4 — Predictions & leaderboard** | ✅ Verified | Buckets `0-5`, `6-10`, `11+`, locked at first ball, `10 / 3 / 0` scoring, atomic DB updates, voided unbowled overs, cumulative leaderboard with deterministic tie-breaks. |
 | **M5 — Fan chat & moderation** | ✅ Verified | Realtime broadcast, `5 / 10 s` sliding window (blocked attempts count), English + Hindi/Hinglish/Devanagari + homoglyph/leet rules + optional LLM check returning HTTP `422`. Falls back to rules if LLM times out (`2500 ms`) or hits quota. |
 | **M6a — AI commentary** | ✅ Implemented *(batched)* | Never blocks the live feed; every line checked against ball facts. Intentionally batches 3–6 balls every `6 s` and skips when unwatched or over budget to respect free-tier quotas, filling remaining balls with labelled `template` lines. |
 | **M6b — Ask the Match** | ✅ Verified | Fixed intent list (`21` intents + `refuse`), injection/off-topic/stranger-name/prediction blocking, deterministic calculation from stored balls. Live Gemini verified (`top_scorer`, grounded). |
-| **M7 — Product quality / UX / a11y** | ✅ Code complete | Mobile-first (`360px`+), loading/empty/error/offline states, `<dialog>` focus restoration, roving-tabindex tabs, polite screen-reader announcer, IME-safe chat submit. Manual NVDA/VoiceOver/TalkBack check not yet run. |
+| **M7 — Product quality / UX / a11y** | ✅ Code complete | Mobile-first (`320px`+) with scrollable scorecard/chart regions, container queries, zoom-safe `clamp()` score, mobile signed-in bar, password show/hide toggle, sign-out confirmation + status toast, Ask char counter, loading/empty/error/offline states, `<dialog>` focus restoration, roving-tabindex tabs, polite screen-reader announcer, IME-safe chat submit. Manual NVDA/VoiceOver/TalkBack & real-device checks not yet run. |
 | **G1 — Redis multi-instance scaling** | ✅ Implemented | `bus.ts` (Pub/Sub + echo suppression + null guard), `rate-limit.ts` (Redis sorted-set sliding window), DB runner lease, `2 s` DB gap repair. Tested via `tests/helpers/mini-redis.ts`; live Postgres+Redis failover (`tests/load/two-instances.ts`) not run in this environment. |
 | **G2 — AI innings summaries** | ✅ Verified | 3 grounded highlights saved and broadcast on innings completion, labelled `ai` or `template`. Live Gemini verified (`ai` accepted in `875 ms`). |
 | **Bonus — Wicket push alerts** | ✅ Implemented | VAPID keys, HTTPS host allowlist (SSRF protection), ownership check (`403` cross-user hijack protection + client rotation on shared browser), `20/min` rate limit, dead-subscription cleanup. Real mobile HTTPS push not manually verified yet. |
@@ -47,7 +47,7 @@ A mobile-first real-time cricket match centre with ball-by-ball updates, gapless
 | `npm run typecheck` | ✅ Passed (`strict`, `noUncheckedIndexedAccess`, `0` `any`/`@ts-ignore` in prod code) |
 | `npm run test:unit` | ✅ **19/19 files, 679/679 passed** |
 | `npm run test:contract` | ✅ **9/9 files, 85 passed, 1 skipped** (`external`-only check) |
-| `npm run build` | ✅ Passed (`dist/web`: `284.10 kB` JS / `88.70 kB` gzip, `27.32 kB` CSS / `6.22 kB` gzip) |
+| `npm run build` | ✅ Passed (`dist/web`: `286.06 kB` JS / `89.18 kB` gzip, `30.83 kB` CSS / `6.95 kB` gzip) |
 | `npm audit --json` | ✅ **0 vulnerabilities** across 213 packages |
 | `node tests/load/fanout.ts --url http://127.0.0.1:3199 --clients 50 --seconds 25` | ✅ **PASS** — `500/500` deliveries, `0` missed/dup/reordered, `20` reconnects, `p50 3 / p95 6 / p99 8 / max 8 ms`, viewer spread `max 5 ms`, avg `573 bytes/ball` |
 | `node tests/live/ai-live.ts summary moderation ask --only="butchered\|dangerous"` | ✅ **3/3 HTTP 200** (`gemini-3.5-flash-lite`) — summary `ai` `875 ms`; ask `top_scorer` `3678 ms` (grounded); moderation valid JSON `4605 ms` *(over `2500 ms` app timeout → rules fallback)* |
@@ -55,10 +55,10 @@ A mobile-first real-time cricket match centre with ball-by-ball updates, gapless
 ### Live deployment check (`https://krikbuzz-live-3k27.onrender.com`, Render Singapore + Supabase Singapore)
 
 - `GET /api/health` → `200 { "status": "ok" }`
-- `node tests/load/fanout.ts --url https://krikbuzz-live-3k27.onrender.com --clients 50 --seconds 40` (2026-12-27):
-  - **Result:** ✅ **PASS** — `balls 210..229` (`20` bowled, `1000` deliveries expected)
-  - **Reliability:** **`0` missed, `0` duplicated, `0` reordered**, `20` reconnects (all succeeded), avg `571 bytes/ball`
-  - **Latency:** `ball.ts` to receipt `p50 1159 / p95 1169 / p99 1191 / max 1425 ms` *(fastest `1146 ms` clock offset → `max 279 ms` above fastest)*; **first-to-last viewer spread `p50 21 / p95 167 / p99 277 / max 277 ms`**; **longest ball gap `2002 ms`**
+- `node tests/load/fanout.ts --url https://krikbuzz-live-3k27.onrender.com --clients 50 --seconds 30` (2026-12-27):
+  - **Result:** ✅ **PASS** — `balls 1333..1348` (`16` bowled, `800` deliveries expected)
+  - **Reliability:** **`0` missed, `0` duplicated, `0` reordered**, `20` reconnects (all succeeded), avg `578 bytes/ball`
+  - **Latency:** `ball.ts` to receipt `p50 1151 / p95 1332 / p99 1335 / max 1335 ms` *(fastest `1127 ms` clock offset → `max 208 ms` above fastest)*; **first-to-last viewer spread `p50 20 / p95 136 / p99 136 / max 136 ms`**; **longest ball gap `2006 ms`**
 - **Optimization win (before → after):** Initially Supabase sat in Ireland while Render ran in Singapore (`4343 ms` max viewer spread, `3296 ms` max ball gap, 1 failed reconnect). Co-locating Supabase in **Singapore** (`ap-southeast-1`) with `BALL_INTERVAL_MS=2000` cut viewer spread by **94%** (`4343 → 277 ms`, `p50 358 → 21 ms`) and dropped ball gap to `2002 ms`.
 
 ---

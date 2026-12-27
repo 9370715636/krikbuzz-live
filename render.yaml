@@ -22,7 +22,7 @@ services:
       - key: TRUST_PROXY
         value: "1"
       - key: BALL_INTERVAL_MS
-        value: "2500"
+        value: "2000"
       - key: OVERS
         value: "20"
       - key: KEEP_GAMES

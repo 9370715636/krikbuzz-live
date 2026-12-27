@@ -29,3 +29,5 @@ async function shutdown(signal: string): Promise<void> {
 }
 process.on('SIGINT', () => void shutdown('SIGINT'));
 process.on('SIGTERM', () => void shutdown('SIGTERM'));
+process.on('unhandledRejection', (err) => { console.error('Unhandled rejection:', err); process.exit(1); });
+process.on('uncaughtException', (err) => { console.error('Uncaught exception:', err); process.exit(1); });

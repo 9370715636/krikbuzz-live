@@ -168,6 +168,7 @@ export async function createAuth({ db, config }: {
       if (typeof email !== 'string' || typeof password !== 'string' || !email || !password) {
         throw invalid('Email and password are required.');
       }
+      if (email.length > 254 || password.length > 128) throw new HttpError(401, 'bad_credentials', 'Wrong email or password.');
       const [row] = await db.query<UserRow>('SELECT * FROM users WHERE email = $1', [normalizeEmail(email)]);
       const matches = await verifyPassword(password, row?.password_hash ?? decoyHash);
       if (!row || !matches) throw new HttpError(401, 'bad_credentials', 'Wrong email or password.');
@@ -182,7 +183,11 @@ export async function createAuth({ db, config }: {
         cache.delete(claims.sub);
         const [row] = await db.query<UserRow>('SELECT * FROM users WHERE id = $1', [claims.sub]);
         if (!row) return null;
-        if (cache.size >= USER_CACHE_MAX) cache.clear();
+        if (cache.size >= USER_CACHE_MAX) {
+          const now = Date.now();
+          for (const [k, entry] of cache) if (entry.until <= now) cache.delete(k);
+          while (cache.size >= USER_CACHE_MAX) cache.delete(cache.keys().next().value!);
+        }
         known = { user: toUser(row), pwd: passwordStamp(row.password_hash, secret), until: Date.now() + USER_CACHE_MS };
         cache.set(claims.sub, known);
       }

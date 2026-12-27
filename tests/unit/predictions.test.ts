@@ -305,7 +305,8 @@ describe('routes', () => {
     const user: User = { id: 'u1', email: 'u1@secret.test', name: 'Fan u1', role: 'fan' };
     const auth = { verify: async (t: string) => (t === 'good' ? user : null) } as Auth;
     const onError: ErrorRequestHandler = (err, _req, res, _next) => { res.status(err.status ?? 500).json({ error: err.message, code: err.code }); };
-    const server = express().use(express.json()).use('/api', predictionsRoutes({ auth, predictions } as AppContext)).use(onError).listen(0);
+    const limiter = { hit: async () => ({ ok: true, retryAfterMs: 0 }), close: async () => {} };
+    const server = express().use(express.json()).use('/api', predictionsRoutes({ auth, predictions, limiter } as unknown as AppContext)).use(onError).listen(0);
     try {
       const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/matches/${M}`;
       const headers = { authorization: 'Bearer good', 'content-type': 'application/json' };
