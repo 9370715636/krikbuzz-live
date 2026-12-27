@@ -4,7 +4,7 @@ A mobile-first real-time cricket match centre with ball-by-ball updates, gapless
 
 - **Live app:** <https://krikbuzz-live-3k27.onrender.com>
 - **Repository:** <https://github.com/9370715636/krikbuzz-live>
-- **Docs:** [ARCHITECTURE.md](ARCHITECTURE.md) · [docs/API.md](docs/API.md) · [docs/DEPLOY.md](docs/DEPLOY.md) · [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md)
+- **Quick links:** [Setup](#setup) · [Test Logins](#test-logins) · [Results](#verification-results) · [ARCHITECTURE.md](ARCHITECTURE.md) · [docs/API.md](docs/API.md) · [docs/DEPLOY.md](docs/DEPLOY.md) · [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md)
 
 ---
 
